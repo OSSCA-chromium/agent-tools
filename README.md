@@ -31,11 +31,16 @@ export CHROMIUM_SRC=$HOME/chromium/src
 
 | 에이전트 | 설치 위치 | 범위 |
 |----------|-----------|------|
-| Claude Code | `<src>/.claude/skills/<이름>` | 해당 체크아웃 전용 (gitignore됨) |
-| Codex CLI | `~/.codex/skills/<이름>` (`$CODEX_HOME` 지원) | 사용자 전역 |
+| Claude Code | `<src>/.claude/skills/<이름>` | 해당 체크아웃 전용 |
+| Codex CLI | `<src>/.agents/skills/<이름>` | 해당 체크아웃 전용 |
+
+`.agents/skills/`는 [agentskills.io](https://agentskills.io/) 표준 경로로,
+Codex 외에 Antigravity도 같은 위치를 읽습니다 (Chromium 업스트림
+`agents/skills/setup.py link`가 쓰는 곳과 동일).
 
 모두 symlink라서 `git pull`/`gclient sync`로 스킬 원본이 갱신되면 자동으로
-따라갑니다. Chromium 트리에는 아무것도 커밋되지 않습니다.
+따라갑니다. 설치 디렉터리에는 `*` gitignore가 함께 생성되어 Chromium 트리의
+`git status`를 오염시키지 않으며, 아무것도 커밋되지 않습니다.
 
 ### 스킬 세트
 
@@ -68,8 +73,9 @@ python3 install-skills.py --force       # 다른 곳을 가리키는 기존 링�
 
 ## 주의사항
 
-- **Codex 스킬은 사용자 전역**입니다. 다른 프로젝트 작업 시에도 스킬 목록에
-  나타나며, 필요 없어지면 `--uninstall --agents codex`로 제거하세요.
+- 예전 버전은 Codex 스킬을 사용자 전역(`~/.codex/skills`)에 설치했습니다.
+  `--uninstall --agents codex`가 그 잔재도 함께 정리하므로, 구버전 사용자는
+  재설치 전에 한 번 실행하세요.
 - Chromium 체크아웃을 옮기거나 지우면 링크가 깨집니다. 옮긴 후
   `--force`로 재실행하면 복구됩니다.
 - Gemini CLI / Antigravity 사용자는 업스트림 도구를 쓰세요:
