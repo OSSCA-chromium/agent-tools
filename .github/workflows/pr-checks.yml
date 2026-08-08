@@ -9,19 +9,25 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.9', '3.11']
     steps:
       - uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: ${{ matrix.python-version }}
 
       - name: Syntax check
         run: python3 -m py_compile install-skills.py
 
       - name: Help runs
         run: python3 install-skills.py --help
+
+      - name: Regression tests
+        run: python3 -m unittest -v test_install_skills.py
 
       - name: Smoke test against a fake checkout
         run: |
