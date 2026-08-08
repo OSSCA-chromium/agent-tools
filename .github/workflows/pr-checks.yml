@@ -30,8 +30,11 @@ jobs:
           mkdir -p "$FAKE/agents/skills/demo-skill"
           printf -- '---\nname: demo-skill\ndescription: demo\n---\n' \
             > "$FAKE/agents/skills/demo-skill/SKILL.md"
-          python3 install-skills.py --src "$FAKE" --agents claude --sets core
+          python3 install-skills.py --src "$FAKE" --sets core
           test -L "$FAKE/.claude/skills/demo-skill"
-          python3 install-skills.py --src "$FAKE" --agents claude --uninstall
+          test -L "$FAKE/.agents/skills/demo-skill"
+          test -f "$FAKE/.agents/skills/.gitignore"
+          python3 install-skills.py --src "$FAKE" --uninstall
           test ! -e "$FAKE/.claude/skills/demo-skill"
+          test ! -e "$FAKE/.agents/skills/demo-skill"
           echo "smoke test passed"

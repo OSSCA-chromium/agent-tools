@@ -4,8 +4,13 @@
 Chromium ships agent skills (SKILL.md directories) under //agents. This
 script symlinks them into the locations each agent actually scans:
 
-  Claude Code : <src>/.claude/skills/<name>   (project-level, gitignored)
-  Codex CLI   : $CODEX_HOME/skills/<name>     (user-level, ~/.codex/skills)
+  Claude Code : <src>/.claude/skills/<name>   (project-level)
+  Codex CLI   : <src>/.agents/skills/<name>   (project-level; the
+                agentskills.io standard path, also read by Antigravity)
+
+Both targets are kept out of `git status` via a local gitignore. Earlier
+versions installed Codex skills user-globally into $CODEX_HOME/skills;
+--uninstall still cleans those up.
 
 OSSCA custom skills placed in the `skills/` directory next to this script
 are installed the same way (skill set name: "ossca").
@@ -91,14 +96,29 @@ def discover_skills(src: Path, sets: list[str]) -> dict[str, Path]:
 def target_dir(agent: str, src: Path) -> Path:
     if agent == 'claude':
         return src / '.claude' / 'skills'
+    return src / '.agents' / 'skills'
+
+
+def legacy_codex_dir() -> Path:
     codex_home = Path(os.environ.get('CODEX_HOME', Path.home() / '.codex'))
     return codex_home / 'skills'
 
 
-def link_path_for(agent: str, src: Path, dest: Path,
-                  skill_dir: Path) -> Path:
-    """Relative links for targets inside the checkout, absolute otherwise."""
-    if agent == 'claude' and skill_dir.is_relative_to(src):
+def ensure_gitignored(dest: Path) -> None:
+    """Keeps the install directory out of `git status`.
+
+    A plain `*` also ignores the .gitignore file itself, so the whole
+    directory disappears from status. Existing files are left untouched
+    (Chromium tracks its own .claude/skills/.gitignore).
+    """
+    gitignore = dest / '.gitignore'
+    if not gitignore.exists():
+        gitignore.write_text('*\n')
+
+
+def link_path_for(src: Path, dest: Path, skill_dir: Path) -> Path:
+    """Relative links for sources inside the checkout, absolute otherwise."""
+    if skill_dir.is_relative_to(src):
         return Path(os.path.relpath(skill_dir, dest))
     return skill_dir
 
@@ -107,10 +127,12 @@ def install(agent: str, src: Path, skills: dict[str, Path],
             force: bool, dry_run: bool) -> tuple[int, int]:
     dest = target_dir(agent, src)
     dest.mkdir(parents=True, exist_ok=True)
+    if not dry_run:
+        ensure_gitignored(dest)
     created = skipped = 0
     for name, skill_dir in skills.items():
         link = dest / name
-        wanted = link_path_for(agent, src, dest, skill_dir)
+        wanted = link_path_for(src, dest, skill_dir)
         if link.is_symlink():
             if link.resolve() == skill_dir:
                 skipped += 1
@@ -137,26 +159,31 @@ def install(agent: str, src: Path, skills: dict[str, Path],
 
 def uninstall(agent: str, src: Path, dry_run: bool) -> int:
     """Removes only symlinks pointing into <src>/agents or our skills/."""
-    dest = target_dir(agent, src)
-    if not dest.is_dir():
-        return 0
+    dests = [target_dir(agent, src)]
+    if agent == 'codex':
+        # Older versions installed user-globally; clean those up too.
+        dests.append(legacy_codex_dir())
     managed_roots = [(src / 'agents').resolve(),
                      (SCRIPT_DIR / 'skills').resolve()]
     removed = 0
-    for link in sorted(dest.iterdir()):
-        if not link.is_symlink():
+    for dest in dests:
+        if not dest.is_dir():
             continue
-        try:
-            resolved = link.resolve()
-        except OSError:
-            continue
-        if not any(resolved.is_relative_to(root) for root in managed_roots):
-            continue
-        if dry_run:
-            print(f'  [{agent}] would remove {link.name}')
-        else:
-            link.unlink()
-        removed += 1
+        for link in sorted(dest.iterdir()):
+            if not link.is_symlink():
+                continue
+            try:
+                resolved = link.resolve()
+            except OSError:
+                continue
+            if not any(resolved.is_relative_to(root)
+                       for root in managed_roots):
+                continue
+            if dry_run:
+                print(f'  [{agent}] would remove {link.name}')
+            else:
+                link.unlink()
+            removed += 1
     return removed
 
 
@@ -189,8 +216,7 @@ def main() -> int:
     if args.uninstall:
         for agent in args.agents:
             removed = uninstall(agent, src, args.dry_run)
-            print(f'{agent}: removed {removed} link(s) '
-                  f'from {target_dir(agent, src)}')
+            print(f'{agent}: removed {removed} link(s)')
         return 0
 
     skills = discover_skills(src, args.sets)
@@ -209,9 +235,6 @@ def main() -> int:
                                    args.dry_run)
         print(f'{agent}: {created} linked, {skipped} skipped '
               f'-> {target_dir(agent, src)}')
-    if 'codex' in args.agents:
-        print('note: Codex skills are user-level and apply to every '
-              'workspace; run with --uninstall to remove them.')
     return 0
 
 
