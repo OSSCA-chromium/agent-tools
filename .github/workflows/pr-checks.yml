@@ -1,0 +1,37 @@
+name: PR Checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Syntax check
+        run: python3 -m py_compile install-skills.py
+
+      - name: Help runs
+        run: python3 install-skills.py --help
+
+      - name: Smoke test against a fake checkout
+        run: |
+          set -eu
+          FAKE=$(mktemp -d)
+          mkdir -p "$FAKE/agents/skills/demo-skill"
+          printf -- '---\nname: demo-skill\ndescription: demo\n---\n' \
+            > "$FAKE/agents/skills/demo-skill/SKILL.md"
+          python3 install-skills.py --src "$FAKE" --agents claude --sets core
+          test -L "$FAKE/.claude/skills/demo-skill"
+          python3 install-skills.py --src "$FAKE" --agents claude --uninstall
+          test ! -e "$FAKE/.claude/skills/demo-skill"
+          echo "smoke test passed"
