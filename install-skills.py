@@ -30,6 +30,8 @@ The Chromium checkout is located from, in order: --src, the CHROMIUM_SRC
 environment variable, or walking up from the current directory.
 """
 
+from __future__ import annotations
+
 import argparse
 import os
 import sys
